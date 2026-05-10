@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sorting by Reversals — Genome Rearrangement Explorer</title>
+  <meta name="description" content="Interactive visualization of genome rearrangement by reversals — a core bioinformatics algorithm for estimating evolutionary distance between species." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- ── HERO ── -->
+<header class="hero">
+  <div class="hero-bg"></div>
+  <div class="hero-content">
+    <div class="dna-icon">🧬</div>
+    <h1>Sorting by Reversals</h1>
+    <p class="hero-sub">Genome Rearrangement Distance Explorer</p>
+    <p class="hero-desc">
+      When species diverge, entire gene segments get <em>flipped</em>.<br/>
+      This tool calculates the minimum number of such reversals — an evolutionary distance metric.
+    </p>
+    <a href="#explorer" class="hero-btn">Explore the Algorithm ↓</a>
+  </div>
+  <div class="floating-genes">
+    <span class="fg fg1">COX1</span>
+    <span class="fg fg2">ND2</span>
+    <span class="fg fg3">CYTB</span>
+    <span class="fg fg4">ATP6</span>
+    <span class="fg fg5">ND4</span>
+  </div>
+</header>
+
+<!-- ── NAV TABS ── -->
+<nav class="tab-nav" id="explorer">
+  <button class="tab-btn active" data-tab="visualizer">Step Visualizer</button>
+  <button class="tab-btn" data-tab="matrix">Distance Matrix</button>
+  <button class="tab-btn" data-tab="custom">Custom Genome</button>
+  <button class="tab-btn" data-tab="about">How It Works</button>
+</nav>
+
+<!-- ══════════════════════════════════════════════════
+     TAB 1: STEP VISUALIZER
+═══════════════════════════════════════════════════ -->
+<section class="tab-panel active" id="tab-visualizer">
+  <div class="panel-inner">
+
+    <!-- Controls -->
+    <div class="controls-card glass">
+      <div class="ctrl-row">
+        <div class="ctrl-group">
+          <label>Source Species</label>
+          <select id="sel-source">
+            <option value="Mouse">Mouse</option>
+            <option value="Chicken">Chicken</option>
+            <option value="Zebrafish">Zebrafish</option>
+          </select>
+        </div>
+        <div class="ctrl-arrow">→</div>
+        <div class="ctrl-group">
+          <label>Target Species</label>
+          <select id="sel-target">
+            <option value="Human">Human (reference)</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label>Algorithm</label>
+          <select id="sel-algo">
+            <option value="hp">Hannenhalli-Pevzner</option>
+            <option value="greedy">Greedy (2-approx)</option>
+          </select>
+        </div>
+        <button class="btn-primary" id="btn-run">▶ Run</button>
+      </div>
+    </div>
+
+    <!-- Stats row -->
+    <div class="stats-row" id="stats-row" style="display:none">
+      <div class="stat-card glass">
+        <div class="stat-label">Total Reversals</div>
+        <div class="stat-val" id="stat-reversals">—</div>
+      </div>
+      <div class="stat-card glass">
+        <div class="stat-label">Initial Breakpoints</div>
+        <div class="stat-val" id="stat-bp-init">—</div>
+      </div>
+      <div class="stat-card glass">
+        <div class="stat-label">Algorithm</div>
+        <div class="stat-val" id="stat-algo-name">—</div>
+      </div>
+      <div class="stat-card glass">
+        <div class="stat-label">HP Formula Components</div>
+        <div class="stat-val" id="stat-hp">—</div>
+      </div>
+    </div>
+
+    <!-- Genome display -->
+    <div id="genome-display" class="genome-display" style="display:none">
+      <div class="gd-header">
+        <span>Step <span id="step-label">0</span> of <span id="step-total">0</span></span>
+        <div class="step-nav">
+          <button class="nav-btn" id="btn-first" title="First">⏮</button>
+          <button class="nav-btn" id="btn-prev" title="Previous">◀</button>
+          <button class="nav-btn" id="btn-play" title="Play">▶ Play</button>
+          <button class="nav-btn" id="btn-next" title="Next">▶</button>
+          <button class="nav-btn" id="btn-last" title="Last">⏭</button>
+        </div>
+      </div>
+
+      <div class="genome-track-wrap">
+        <div class="track-label">Before</div>
+        <div class="genome-track" id="track-before"></div>
+      </div>
+      <div class="reversal-arrow" id="reversal-arrow">
+        Reversing segment <span id="rev-range"></span>
+      </div>
+      <div class="genome-track-wrap">
+        <div class="track-label">After</div>
+        <div class="genome-track" id="track-after"></div>
+      </div>
+
+      <div class="bp-bar-wrap">
+        <div class="bp-label">Breakpoints</div>
+        <div class="bp-bar-outer">
+          <div class="bp-bar-fill" id="bp-bar-fill"></div>
+        </div>
+        <div class="bp-count" id="bp-count">0</div>
+      </div>
+    </div>
+
+    <div id="done-badge" class="done-badge" style="display:none">
+      ✓ Genome sorted — identity reached!
+    </div>
+
+    <div id="no-steps-msg" class="info-msg" style="display:none">
+      This genome is already identical to the target!
+    </div>
+
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════
+     TAB 2: DISTANCE MATRIX
+═══════════════════════════════════════════════════ -->
+<section class="tab-panel" id="tab-matrix">
+  <div class="panel-inner">
+    <div class="matrix-header">
+      <h2>Pairwise Reversal Distance</h2>
+      <p>Each cell shows the minimum number of reversals (evolutionary distance) between two species' mitochondrial gene arrangements.</p>
+    </div>
+    <div class="matrix-wrap glass" id="matrix-container">
+      <div class="loading-spinner">Computing…</div>
+    </div>
+    <div class="phylo-note glass">
+      <h3>🌳 Phylogenetic Interpretation</h3>
+      <p>Lower distance = more recently shared common ancestor.<br/>
+      Human–Mouse distances are small (mammals diverged ~90 Mya), while Human–Zebrafish distances are larger (vertebrate divergence ~450 Mya).</p>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════
+     TAB 3: CUSTOM GENOME
+═══════════════════════════════════════════════════ -->
+<section class="tab-panel" id="tab-custom">
+  <div class="panel-inner">
+    <div class="custom-intro glass">
+      <h2>Build Your Own Genome</h2>
+      <p>Drag gene segments to reorder them. Toggle orientation (+ / −) by clicking. Then run an algorithm to see the reversal steps.</p>
+    </div>
+
+    <div class="custom-workspace">
+      <div class="custom-card glass">
+        <h3>Gene Pool</h3>
+        <p class="hint">Click genes to add to your genome ↓</p>
+        <div class="gene-pool" id="gene-pool">
+          <!-- populated by JS -->
+        </div>
+      </div>
+
+      <div class="custom-card glass">
+        <h3>Your Genome (drag to reorder)</h3>
+        <div class="custom-genome-track" id="custom-genome-track">
+          <div class="empty-hint" id="custom-empty-hint">← click genes from the pool to add them</div>
+        </div>
+        <div class="custom-actions">
+          <button class="btn-outline" id="btn-clear-custom">Clear</button>
+          <button class="btn-outline btn-scramble" id="btn-scramble-custom">🎲 Scramble</button>
+          <select id="custom-algo">
+            <option value="hp">Hannenhalli-Pevzner</option>
+            <option value="greedy">Greedy</option>
+          </select>
+          <button class="btn-primary" id="btn-run-custom">▶ Sort</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Already sorted message -->
+    <div id="cust-already-sorted" class="done-badge" style="display:none; margin-bottom:16px">
+      ✓ This genome is already in sorted (identity) order — 0 reversals needed!<br/>
+      <span style="font-size:0.82rem; font-weight:400; opacity:0.8">Try clicking 🎲 Scramble to generate a scrambled genome.</span>
+      <div class="genome-track" id="cust-final-state" style="justify-content:center; margin-top:14px"></div>
+    </div>
+
+    <!-- Results area (reuses same step display) -->
+    <div id="custom-result" style="display:none">
+      <div class="stats-row">
+        <div class="stat-card glass"><div class="stat-label">Reversals Needed</div><div class="stat-val" id="cust-rev">—</div></div>
+        <div class="stat-card glass"><div class="stat-label">Breakpoints</div><div class="stat-val" id="cust-bp">—</div></div>
+      </div>
+
+      <div class="genome-display">
+        <div class="gd-header">
+          <span>Step <span id="cust-step-label">0</span> of <span id="cust-step-total">0</span></span>
+          <div class="step-nav">
+            <button class="nav-btn" id="cust-btn-first">⏮</button>
+            <button class="nav-btn" id="cust-btn-prev">◀</button>
+            <button class="nav-btn" id="cust-btn-play">▶ Play</button>
+            <button class="nav-btn" id="cust-btn-next">▶</button>
+            <button class="nav-btn" id="cust-btn-last">⏭</button>
+          </div>
+        </div>
+        <div class="genome-track-wrap">
+          <div class="track-label">Before</div>
+          <div class="genome-track" id="cust-track-before"></div>
+        </div>
+        <div class="reversal-arrow" id="cust-rev-arrow">Reversing <span id="cust-rev-range"></span></div>
+        <div class="genome-track-wrap">
+          <div class="track-label">After</div>
+          <div class="genome-track" id="cust-track-after"></div>
+        </div>
+        <div class="bp-bar-wrap">
+          <div class="bp-label">Breakpoints</div>
+          <div class="bp-bar-outer"><div class="bp-bar-fill" id="cust-bp-fill"></div></div>
+          <div class="bp-count" id="cust-bp-count">0</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════════
+     TAB 4: HOW IT WORKS
+═══════════════════════════════════════════════════ -->
+<section class="tab-panel" id="tab-about">
+  <div class="panel-inner about-panel">
+
+    <div class="about-card glass">
+      <h2>🧬 The Biological Problem</h2>
+      <p>When two species diverge, chromosomal segments get <strong>flipped (inverted)</strong>. For example:</p>
+      <div class="example-box">
+        <code>+COX1  +ND2  +CYTB  +ND4  +ND5</code>
+        <div class="arrow-down">↓ reversal of segment [1, 3]</div>
+        <code>+COX1  −CYTB  −ND2  +ND4  +ND5</code>
+      </div>
+      <p>The <strong>Sorting by Reversals</strong> problem: find the minimum number of such reversals to transform one genome into another. This minimum = evolutionary distance.</p>
+    </div>
+
+    <div class="about-card glass">
+      <h2>📐 Key Concepts</h2>
+      <div class="concept-grid">
+        <div class="concept">
+          <h4>Signed Permutation</h4>
+          <p>Each gene is assigned a +/− sign indicating orientation. Positive = forward strand, negative = reverse strand.</p>
+        </div>
+        <div class="concept">
+          <h4>Breakpoint</h4>
+          <p>A position between two consecutive genes where the transition is NOT present in the identity permutation. More breakpoints = more scrambled.</p>
+        </div>
+        <div class="concept">
+          <h4>Breakpoint Graph</h4>
+          <p>A mathematical graph capturing adjacencies in both the source and target genomes. Cycles in this graph reveal the reversal distance.</p>
+        </div>
+        <div class="concept">
+          <h4>HP Formula</h4>
+          <p>The Hannenhalli-Pevzner formula: <code>d = b − c + h + f</code> where b = breakpoints, c = cycles, h = hurdles, f = fortress flag.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="about-card glass">
+      <h2>⚙️ Algorithms</h2>
+      <div class="algo-compare">
+        <div class="algo-box">
+          <h4>Greedy (2-approx)</h4>
+          <ul>
+            <li>At each step: try all reversals</li>
+            <li>Pick the one that reduces breakpoints the most</li>
+            <li>Fast and simple</li>
+            <li>May use up to 2× more steps than optimal</li>
+          </ul>
+        </div>
+        <div class="algo-box">
+          <h4>Hannenhalli-Pevzner (optimal)</h4>
+          <ul>
+            <li>Build the breakpoint graph</li>
+            <li>Count alternating cycles</li>
+            <li>Choose reversal that increases cycles by 1</li>
+            <li>Finds the true minimum distance</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="about-card glass">
+      <h2>🔬 Tech Stack</h2>
+      <div class="tech-table">
+        <div class="tech-row"><div class="tech-comp">Core algorithm</div><div class="tech-tool">Python (pure)</div></div>
+        <div class="tech-row"><div class="tech-comp">UI</div><div class="tech-tool">HTML / CSS / JavaScript</div></div>
+        <div class="tech-row"><div class="tech-comp">Data backend</div><div class="tech-tool">main.py → output/data.json</div></div>
+        <div class="tech-row"><div class="tech-comp">Genome data</div><div class="tech-tool">Simplified mtDNA gene orders</div></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<footer class="site-footer">
+  <p>Sorting by Reversals — BIO Project · Built with Python + HTML/CSS/JS</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
