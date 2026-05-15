@@ -1,99 +1,100 @@
 """
 algorithms.py — Greedy & Hannenhalli-Pevzner Algorithms
 
-Works on genomes represented as lists of (name, orientation) tuples.
-Both algorithms transform source → target genome using reversal steps.
+HP-inspired distance formula: d(π) = b(π) − c(π) + h(π) + f(π)
 """
 
-from typing import List, Tuple, Optional
-from genome import Genome, reverse_segment, genome_to_str, identity_genome, are_equal
-
+from typing import List, Optional
+from genome import Genome, reverse_segment, identity_genome, are_equal
 
 Step = dict
 
 
-# ─── Internal helpers ─────────────────────────────────────────────────────────
+# ─── Helpers ──────────────────────────────────────────────────────────────────
 
-def _make_canonical_ref(genome: Genome) -> List[str]:
-    """Sorted gene names to use as a stable reference index."""
-    return sorted(set(g[0] for g in genome))
-
-
-def _to_signed_perm(genome: Genome, ref_names: List[str]) -> List[int]:
-    """Map genome → signed integer list using ref_names as 1-based index."""
+def _to_signed_perm(genome, ref_names):
     idx = {name: i+1 for i, name in enumerate(ref_names)}
     return [orient * idx[name] for name, orient in genome]
 
 
-def _count_bp_perm(perm: List[int], n: int) -> int:
-    """Count breakpoints in a signed perm of length n (relative to identity)."""
-    ext = [0] + list(perm) + [n + 1]
+def _bp_vs_target(genome, target, ref_names):
+    tgt_perm = _to_signed_perm(target, ref_names)
+    tgt_pos = {v: i for i, v in enumerate(tgt_perm)}
+    cur_perm = _to_signed_perm(genome, ref_names)
+    mapped = [tgt_pos.get(v, -1) for v in cur_perm]
+    n = len(mapped)
+    ext = [-1] + mapped + [n]
     return sum(1 for i in range(len(ext)-1) if ext[i+1] - ext[i] != 1)
 
 
-def _count_bp(genome: Genome, ref_names: List[str]) -> int:
-    perm = _to_signed_perm(genome, ref_names)
-    return _count_bp_perm(perm, len(perm))
-
-
-def _ordered_pairs(genome: Genome, ref_names: List[str]) -> int:
-    """Count adjacent pairs already correct (proxy for cycle count)."""
-    perm = _to_signed_perm(genome, ref_names)
-    n = len(perm)
-    ext = [0] + perm + [n + 1]
-    return sum(1 for i in range(len(ext)-1) if ext[i+1] - ext[i] == 1)
-
-
-def _remap_target(source: Genome, target: Genome) -> Genome:
+def _count_alternating_cycles(genome, target, ref_names):
     """
-    Re-express target genome in source's gene name space so that
-    the 'identity' for comparison is the target ordering.
-    We concatenate source+target to get a unified reference.
+    Count alternating cycles in the breakpoint graph of (genome, target).
+    Uses a successor-map walk alternating between genome-adjacency and
+    target-adjacency edges. This is the core HP cycle metric.
     """
-    return target  # used directly with shared ref_names
+    cur_perm = _to_signed_perm(genome, ref_names)
+    tgt_perm = _to_signed_perm(target, ref_names)
+    n = len(cur_perm)
+    cur_ext = [0] + cur_perm + [n + 1]
+    tgt_ext = [0] + tgt_perm + [n + 1]
+
+    cur_adj = {}
+    for i in range(len(cur_ext) - 1):
+        cur_adj[cur_ext[i]] = cur_ext[i+1]
+
+    tgt_adj = {}
+    for i in range(len(tgt_ext) - 1):
+        tgt_adj[tgt_ext[i]] = tgt_ext[i+1]
+
+    all_nodes = set(cur_ext) | set(tgt_ext)
+    visited = set()
+    cycles = 0
+
+    for start in sorted(all_nodes):
+        if start in visited:
+            continue
+        if start not in cur_adj:
+            visited.add(start)
+            continue
+        node = start
+        while node not in visited:
+            visited.add(node)
+            node = cur_adj.get(node, node)
+            if node in visited:
+                if node == start:
+                    cycles += 1
+                break
+            visited.add(node)
+            node = tgt_adj.get(node, node)
+            if node in visited:
+                if node == start:
+                    cycles += 1
+                break
+
+    return cycles
 
 
 # ─── Greedy Algorithm ─────────────────────────────────────────────────────────
 
 def greedy_sort(genome: Genome, target: Optional[Genome] = None) -> List[Step]:
-    """
-    Greedy Breakpoint Reduction — at each step picks the reversal that
-    most reduces breakpoints toward the target. 2-approximation.
-    """
+    """Greedy Breakpoint Reduction — 2-approximation."""
     if target is None:
         target = identity_genome(genome)
 
     ref_names = sorted(set(g[0] for g in genome) | set(g[0] for g in target))
     current = list(genome)
     steps = []
-    max_iters = 100
 
-    while not are_equal(current, target) and len(steps) < max_iters:
+    while not are_equal(current, target) and len(steps) < 150:
         n = len(current)
-
-        # Express target as signed perm in our reference
-        tgt_perm = _to_signed_perm(target, ref_names)
-        # Express current
-        cur_perm = _to_signed_perm(current, ref_names)
-
-        # Count breakpoints of current vs target using target as the "identity"
-        def bp_vs_target(g):
-            p = _to_signed_perm(g, ref_names)
-            # Build a remapping so target looks like identity
-            tgt_pos = {v: i for i, v in enumerate(tgt_perm)}
-            mapped = [tgt_pos.get(v, 0) for v in p]
-            n2 = len(mapped)
-            ext = [-1] + mapped + [n2]
-            return sum(1 for i in range(len(ext)-1) if ext[i+1] - ext[i] != 1)
-
-        best_bp = bp_vs_target(current)
-        best_reversal = None
-        best_genome = None
+        best_bp = _bp_vs_target(current, target, ref_names)
+        best_reversal = best_genome = None
 
         for i in range(n):
             for j in range(i, n):
                 candidate = reverse_segment(current, i, j)
-                bp = bp_vs_target(candidate)
+                bp = _bp_vs_target(candidate, target, ref_names)
                 if bp < best_bp:
                     best_bp = bp
                     best_reversal = (i, j)
@@ -102,13 +103,20 @@ def greedy_sort(genome: Genome, target: Optional[Genome] = None) -> List[Step]:
         if best_reversal is None:
             break
 
+        bp_before  = _bp_vs_target(current, target, ref_names)
+        cyc_before = _count_alternating_cycles(current, target, ref_names)
+        cyc_after  = _count_alternating_cycles(best_genome, target, ref_names)
+
         steps.append({
             "step": len(steps) + 1,
             "reversal": best_reversal,
             "genome_before": list(current),
             "genome_after": best_genome,
-            "breakpoints_before": bp_vs_target(current),
+            "breakpoints_before": bp_before,
             "breakpoints_after": best_bp,
+            "cycles_before": cyc_before,
+            "cycles_after": cyc_after,
+            "cycle_delta": cyc_after - cyc_before,
             "algorithm": "Greedy",
         })
         current = best_genome
@@ -120,67 +128,54 @@ def greedy_sort(genome: Genome, target: Optional[Genome] = None) -> List[Step]:
 
 def hp_sort(genome: Genome, target: Optional[Genome] = None) -> List[Step]:
     """
-    HP-inspired algorithm: at each step chooses the reversal that maximises
-    correctly-ordered adjacent pairs toward the target (proxy for cycle gain).
-    Falls back to greedy if no improvement found.
+    HP-inspired Cycle-Aware Sorting.
+
+    Primary: maximise alternating cycles (Δc = +1 preferred).
+    Tiebreaker: minimise breakpoints.
+    Fallback: greedy BP reduction.
     """
     if target is None:
         target = identity_genome(genome)
 
     ref_names = sorted(set(g[0] for g in genome) | set(g[0] for g in target))
-    tgt_perm = _to_signed_perm(target, ref_names)
-    tgt_pos = {v: i for i, v in enumerate(tgt_perm)}
-
-    def score(g):
-        """Count adjacent pairs already in target order (higher = better)."""
-        p = _to_signed_perm(g, ref_names)
-        mapped = [tgt_pos.get(v, -99) for v in p]
-        n2 = len(mapped)
-        ext = [-1] + mapped + [n2]
-        return sum(1 for i in range(len(ext)-1) if ext[i+1] - ext[i] == 1)
-
-    def bp_vs_target(g):
-        p = _to_signed_perm(g, ref_names)
-        mapped = [tgt_pos.get(v, -99) for v in p]
-        n2 = len(mapped)
-        ext = [-1] + mapped + [n2]
-        return sum(1 for i in range(len(ext)-1) if ext[i+1] - ext[i] != 1)
-
     current = list(genome)
     steps = []
-    max_iters = 100
 
-    while not are_equal(current, target) and len(steps) < max_iters:
+    while not are_equal(current, target) and len(steps) < 150:
         n = len(current)
-        best_score = score(current)
-        best_reversal = None
-        best_genome = None
+        bp_before  = _bp_vs_target(current, target, ref_names)
+        cyc_before = _count_alternating_cycles(current, target, ref_names)
+
+        best_cyc = cyc_before
+        best_bp  = bp_before
+        best_reversal = best_genome = None
 
         for i in range(n):
             for j in range(i, n):
                 candidate = reverse_segment(current, i, j)
-                s = score(candidate)
-                if s > best_score:
-                    best_score = s
+                cyc = _count_alternating_cycles(candidate, target, ref_names)
+                bp  = _bp_vs_target(candidate, target, ref_names)
+                if (cyc > best_cyc) or (cyc == best_cyc and bp < best_bp):
+                    best_cyc = cyc
+                    best_bp  = bp
                     best_reversal = (i, j)
-                    best_genome = candidate
+                    best_genome   = candidate
 
-        # Fallback to greedy if no improvement in ordered pairs
         if best_reversal is None:
-            best_bp = bp_vs_target(current)
             for i in range(n):
                 for j in range(i, n):
                     candidate = reverse_segment(current, i, j)
-                    bp = bp_vs_target(candidate)
+                    bp = _bp_vs_target(candidate, target, ref_names)
                     if bp < best_bp:
                         best_bp = bp
                         best_reversal = (i, j)
-                        best_genome = candidate
+                        best_genome   = candidate
             if best_reversal is None:
                 break
 
-        bp_before = bp_vs_target(current)
-        bp_after  = bp_vs_target(best_genome)
+        cyc_after = _count_alternating_cycles(best_genome, target, ref_names)
+        bp_after  = _bp_vs_target(best_genome, target, ref_names)
+
         steps.append({
             "step": len(steps) + 1,
             "reversal": best_reversal,
@@ -188,6 +183,9 @@ def hp_sort(genome: Genome, target: Optional[Genome] = None) -> List[Step]:
             "genome_after": best_genome,
             "breakpoints_before": bp_before,
             "breakpoints_after": bp_after,
+            "cycles_before": cyc_before,
+            "cycles_after": cyc_after,
+            "cycle_delta": cyc_after - cyc_before,
             "algorithm": "Hannenhalli-Pevzner",
         })
         current = best_genome
@@ -196,41 +194,54 @@ def hp_sort(genome: Genome, target: Optional[Genome] = None) -> List[Step]:
 
 
 def reversal_distance(genome: Genome, target: Optional[Genome] = None) -> int:
-    """Return reversal distance (step count from hp_sort)."""
     return len(hp_sort(genome, target))
 
 
-def compute_hp_formula(genome: Genome) -> dict:
-    """Return HP formula component breakdown for display."""
-    from breakpoint import count_breakpoints, build_breakpoint_graph
-    b = count_breakpoints(genome)
+def compute_hp_formula(genome: Genome, target: Optional[Genome] = None) -> dict:
+    """Return HP formula component breakdown: d = b − c + h + f."""
+    from breakpoint import build_breakpoint_graph
+    if target is None:
+        target = identity_genome(genome)
+    ref_names = sorted(set(g[0] for g in genome) | set(g[0] for g in target))
+    b = _bp_vs_target(genome, target, ref_names)
+    c = _count_alternating_cycles(genome, target, ref_names)
     graph = build_breakpoint_graph(genome)
-    c = graph["num_cycles"]
-    odd_cycles = sum(1 for cyc in graph["cycles"] if len(cyc) % 2 == 1)
+    h = graph["hurdle_count"]
+    f = 1 if graph["fortress_flag"] else 0
     return {
         "breakpoints": b,
         "cycles": c,
-        "odd_cycles": odd_cycles,
-        "distance_formula": max(0, b - c + odd_cycles),
+        "hurdles": h,
+        "fortress": f,
+        "distance_formula": max(0, b - c + h + f),
     }
 
 
-# ─── Demo ─────────────────────────────────────────────────────────────────────
+def cycle_counts_over_steps(steps: List[Step]) -> List[int]:
+    if not steps:
+        return []
+    counts = [steps[0]["cycles_before"]]
+    for s in steps:
+        counts.append(s["cycles_after"])
+    return counts
+
+
+def bp_counts_over_steps(steps: List[Step]) -> List[int]:
+    if not steps:
+        return []
+    counts = [steps[0]["breakpoints_before"]]
+    for s in steps:
+        counts.append(s["breakpoints_after"])
+    return counts
+
+
 if __name__ == "__main__":
     from genome import make_genome
     genes = ["COX1", "ND2", "CYTB", "ND4", "ND5"]
     g = make_genome(genes, [1, -1, 1, 1, -1])
-
-    print("=== Greedy Sort ===")
-    steps = greedy_sort(g)
-    for s in steps:
-        print(f"  Step {s['step']}: Reverse [{s['reversal'][0]},{s['reversal'][1]}]"
-              f"  BP: {s['breakpoints_before']} -> {s['breakpoints_after']}")
-    print(f"Total reversals: {len(steps)}\n")
-
-    print("=== HP Sort ===")
-    steps2 = hp_sort(g)
-    for s in steps2:
-        print(f"  Step {s['step']}: Reverse [{s['reversal'][0]},{s['reversal'][1]}]"
-              f"  BP: {s['breakpoints_before']} -> {s['breakpoints_after']}")
-    print(f"Total reversals: {len(steps2)}")
+    steps_g = greedy_sort(g)
+    steps_h = hp_sort(g)
+    print(f"Greedy: {len(steps_g)} reversals")
+    print(f"HP:     {len(steps_h)} reversals")
+    for s in steps_h:
+        print(f"  Step {s['step']}: Δc={s['cycle_delta']:+d}  BP {s['breakpoints_before']}→{s['breakpoints_after']}")
