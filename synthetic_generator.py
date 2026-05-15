@@ -105,10 +105,9 @@ def _make_hurdle_pair() -> Dict:
     The reversal needed to resolve one cycle 'crosses' the other cycle,
     creating an obstacle (hurdle-like structure).
     """
-    # Create: [+C, +A, +D, +B, +G, +E, +H, +F]
     genome = make_genome(
-        ["C", "A", "D", "B", "G", "E", "H", "F"],
-        [1, 1, 1, 1, 1, 1, 1, 1]
+        ["A","E","H","B","F","G","D","C"],
+        [-1,1,1,-1,-1,-1,-1,-1]
     )
     return {
         "name": "Hurdle Pair",
@@ -131,7 +130,7 @@ def _make_hurdle_nested() -> Dict:
     """
     genome = _apply_reversals(_identity(), [(1, 6), (2, 5)])
     return {
-        "name": "Nested Hurdle",
+        "name": "Nested Cycle",
         "genome": genome,
         "target": _identity(),
         "description": (
@@ -152,7 +151,10 @@ def _make_fortress() -> Dict:
     Requires one 'extra' reversal to break the fortress before sorting can proceed.
     """
     # Apply reversals that create three interleaved cycles
-    genome = _apply_reversals(_identity(), [(0, 5), (1, 4), (2, 3)])
+    genome = make_genome(
+        ["C","H","G","B","D","F","A","E"],
+        [1,1,-1,1,-1,1,-1,1]
+    )
     return {
         "name": "Fortress Case",
         "genome": genome,

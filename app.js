@@ -27,9 +27,9 @@ const SPECIES_DATA = {
 const SYNTHETIC_DATASETS = {
   "Greedy Trap α": { hint: "Greedy reduces BP fast but merges cycles. HP creates cycles.", genome: [{name:"A",o:1},{name:"B",o:1},{name:"F",o:1},{name:"E",o:1},{name:"G",o:-1},{name:"D",o:-1},{name:"C",o:-1},{name:"H",o:1}] },
   "Greedy Trap β": { hint: "HP does this in 1 step; Greedy takes 4.", genome: [{name:"F",o:1},{name:"D",o:1},{name:"C",o:-1},{name:"B",o:-1},{name:"A",o:-1},{name:"E",o:1},{name:"G",o:1},{name:"H",o:1}] },
-  "Hurdle Pair": { hint: "Interleaved cycle structure.", genome: [{name:"C",o:1},{name:"A",o:1},{name:"D",o:1},{name:"B",o:1},{name:"G",o:1},{name:"E",o:1},{name:"H",o:1},{name:"F",o:1}] },
-  "Nested Hurdle": { hint: "Inner region protected by an outer cycle.", genome: [{name:"A",o:1},{name:"G",o:-1},{name:"F",o:-1},{name:"D",o:1},{name:"E",o:1},{name:"C",o:-1},{name:"B",o:-1},{name:"H",o:1}] },
-  "Fortress Case": { hint: "Three interleaved hurdles require an 'opener' reversal.", genome: [{name:"F",o:-1},{name:"E",o:-1},{name:"D",o:-1},{name:"C",o:-1},{name:"B",o:-1},{name:"A",o:-1},{name:"G",o:1},{name:"H",o:1}] },
+  "Hurdle Pair": { hint: "Interleaved cycle structure.", genome: [{name:"A",o:-1},{name:"E",o:1},{name:"H",o:1},{name:"B",o:-1},{name:"F",o:-1},{name:"G",o:-1},{name:"D",o:-1},{name:"C",o:-1}] },
+  "Nested Cycle": { hint: "Inner region protected by an outer cycle. Evaluates to h=0.", genome: [{name:"A",o:1},{name:"G",o:-1},{name:"F",o:-1},{name:"D",o:1},{name:"E",o:1},{name:"C",o:-1},{name:"B",o:-1},{name:"H",o:1}] },
+  "Fortress Case": { hint: "Three interleaved hurdles require an 'opener' reversal.", genome: [{name:"C",o:1},{name:"H",o:1},{name:"G",o:-1},{name:"B",o:1},{name:"D",o:-1},{name:"F",o:1},{name:"A",o:-1},{name:"E",o:1}] },
   "Full Reversal": { hint: "Maximally scrambled.", genome: [{name:"H",o:-1},{name:"G",o:-1},{name:"F",o:-1},{name:"E",o:-1},{name:"D",o:-1},{name:"C",o:-1},{name:"B",o:-1},{name:"A",o:-1}] },
   "Orientation Chaos": { hint: "Alternating orientations.", genome: [{name:"A",o:1},{name:"B",o:-1},{name:"C",o:1},{name:"D",o:-1},{name:"E",o:1},{name:"F",o:-1},{name:"G",o:1},{name:"H",o:-1}] }
 };
